@@ -1,0 +1,61 @@
+name: Build macOS (OSX 10.11 target)
+
+on:
+  push:
+    branches:
+      - master
+      - 'claude/**'
+  pull_request:
+    branches:
+      - master
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build for macOS (deployment target 10.11)
+    runs-on: macos-13
+
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '10.11'
+      QT_VERSION: '5.15.2'
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Qt ${{ env.QT_VERSION }}
+        uses: jurplel/install-qt-action@v3
+        with:
+          version: ${{ env.QT_VERSION }}
+          target: desktop
+          arch: clang_64
+          modules: qtwebengine
+          cache: true
+
+      - name: Configure (CMake)
+        run: |
+          cmake -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=${{ env.MACOSX_DEPLOYMENT_TARGET }} \
+            -DENABLE_QTWEBENGINE=ON \
+            -DENABLE_QTWEBKIT=OFF \
+            -DENABLE_SPELLCHECK=OFF \
+            -DENABLE_CRASH_REPORTS=OFF
+
+      - name: Build
+        run: cmake --build build --config Release -j$(sysctl -n hw.logicalcpu)
+
+      - name: Package (macdeployqt + DMG)
+        run: |
+          cd build
+          macdeployqt "Otter Browser.app" -dmg
+          mv "Otter Browser.dmg" ../OtterBrowser-macOS-osx10.11.dmg
+
+      - name: Upload DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OtterBrowser-macOS-osx10.11
+          path: OtterBrowser-macOS-osx10.11.dmg
+          retention-days: 30
